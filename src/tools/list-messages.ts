@@ -20,7 +20,7 @@ Important: This tool can only list messages that the running server has observed
 It does not fetch arbitrary chat history from WhatsApp.
 
 Args:
-  - chat_id (string, optional): Chat JID to list messages from (DM or group). If omitted, returns recent messages across all chats.
+  - chat_id (string, optional): Chat JID or phone number with country code to list messages from (DM or group). If omitted, returns recent messages across all chats.
   - limit (number): Maximum messages to return (1-100, default: 20)
 
 Returns:
