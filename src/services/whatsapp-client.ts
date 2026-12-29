@@ -11,6 +11,7 @@ import { execFile } from "child_process";
 import { promisify } from "util";
 import { Writable } from "stream";
 import pino from "pino";
+import { jidAliases } from "./jid-aliases.js";
 
 // Self-healing: force a reconnect when Signal-protocol errors accumulate.
 // WhatsApp will kick ALL linked devices if Bad MAC / PreKey errors persist long enough.
@@ -686,9 +687,7 @@ export class WhatsAppClient {
     outputDir?: string
   ): Promise<{ path: string; media: WhatsAppMedia }> {
     const sock = this.ensureConnected();
-    const normalizedChatId = this.normalizeJid(chatId);
-    const key = `${normalizedChatId}:${messageId}`;
-    const msg = this.rawMessageByKey.get(key);
+    const msg = this.findRawMessage(chatId, messageId);
     if (!msg) {
       throw new Error(
         "Message not found in the in-memory store. " +
@@ -739,9 +738,7 @@ export class WhatsAppClient {
     format: "base64" | "data_url" = "base64"
   ): Promise<{ base64: string; media: WhatsAppMedia }> {
     const sock = this.ensureConnected();
-    const normalizedChatId = this.normalizeJid(chatId);
-    const key = `${normalizedChatId}:${messageId}`;
-    const msg = this.rawMessageByKey.get(key);
+    const msg = this.findRawMessage(chatId, messageId);
     if (!msg) {
       throw new Error(
         "Message not found in the in-memory store. " +
@@ -781,9 +778,8 @@ export class WhatsAppClient {
   }
 
   async listMessages(chatId?: string, limit: number = 20): Promise<WhatsAppMessage[]> {
-    const normalized = chatId ? this.normalizeJid(chatId) : undefined;
-    const messages = normalized
-      ? (this.messageStore.get(normalized) || [])
+    const messages = chatId
+      ? this.chatAliases(chatId).flatMap((jid) => this.messageStore.get(jid) || [])
       : this.flattenMessageStore();
 
     const slice = messages
@@ -801,7 +797,11 @@ export class WhatsAppClient {
     if (!this.socket) return jid;
     const normalized = this.normalizeJid(jid);
     // For groups, prefer the stored chat name if we have it.
-    const fromStore = this.chatStore.get(normalized)?.name || this.chatStore.get(jid)?.name;
+    // A name that only repeats the ID is a placeholder, so look at the counterpart first.
+    const names = this.chatAliases(jid)
+      .map((id) => ({ id, name: this.chatStore.get(id)?.name }))
+      .filter((entry) => entry.name);
+    const fromStore = (names.find((entry) => entry.name !== entry.id.split("@")[0]) || names[0])?.name;
     if (fromStore) return fromStore;
     try {
       const contact = (this.socket as any).contacts?.[normalized];
@@ -846,6 +846,19 @@ export class WhatsAppClient {
       })),
       creation: metadata.creation || 0,
     };
+  }
+
+  /** All IDs under which a direct chat may be stored (phone number and LID). */
+  private chatAliases(chatId: string): string[] {
+    return jidAliases(this.authDir, this.normalizeJid(chatId));
+  }
+
+  private findRawMessage(chatId: string, messageId: string): any {
+    for (const jid of this.chatAliases(chatId)) {
+      const msg = this.rawMessageByKey.get(`${jid}:${messageId}`);
+      if (msg) return msg;
+    }
+    return undefined;
   }
 
   private normalizeJid(input: string): string {

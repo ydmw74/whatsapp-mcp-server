@@ -136,7 +136,7 @@ List available WhatsApp chats.
 List recent messages from the server's local message store.
 
 **Parameters:**
-- `chat_id` (string, optional) — Chat JID (DM or group). If omitted, returns recent messages across all chats.
+- `chat_id` (string, optional) — Chat JID or phone number with country code (DM or group); phone number and LID histories are merged. If omitted, returns recent messages across all chats.
 - `limit` (number, 1-100, default: 20) — Maximum number of messages to return
 
 **Returns:** A formatted list of messages with timestamp, sender, and text.
